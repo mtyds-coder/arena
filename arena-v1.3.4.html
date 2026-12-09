@@ -435,6 +435,8 @@ var ROLE_MATHSNAP_CHARGE = ROLE_MATH_CHARGE;    // 5 秒算式蓄力（和数学
 var ROLE_MATHSNAP_REF = 40;                     // 基准答案：这个值对应原版狙击手弹速
 var ROLE_MATHSNAP_SPEED_MIN = 0.3;              // 弹速倍率下限
 var ROLE_MATHSNAP_SPEED_MAX = 3.0;              // 弹速倍率上限
+var ROLE_MATHSNAP_LIFE_MIN = 0.6;               // 弹速很快时的寿命下限（秒）
+var ROLE_MATHSNAP_LIFE_MAX = 5.0;               // 弹速很慢时的寿命上限（秒）
 
 // 力场师：开启力场，把敌方子弹反弹回去
 var ROLE_FIELD_CD = 9.0;               // 冷却（秒）
@@ -1475,6 +1477,10 @@ function fireMathSniper(owner, ang) {
   }
   var mul = mathSniperSpeedMul(result);
   var speed = BULLET_SPEED * ROLE_SNIPER_SPEED_MUL * mul;
+  // 射程固定：倍率 1.0 时寿命 = ROLE_SNIPER_LIFE（与原版狙击手完全一致），
+  // 答案越小弹速越慢，寿命就按反比延长，保证飞过的距离基本恒定（约 900px）
+  var life = ROLE_SNIPER_LIFE / mul;
+  life = Math.max(ROLE_MATHSNAP_LIFE_MIN, Math.min(ROLE_MATHSNAP_LIFE_MAX, life));
   bullets.push({
     x: b.x + Math.cos(ang) * (BALL_R + 6),
     y: b.y + Math.sin(ang) * (BALL_R + 6),
@@ -1485,7 +1491,7 @@ function fireMathSniper(owner, ang) {
     dmg: result,
     rico: 0,
     ricoMax: 0,
-    life: ROLE_SNIPER_LIFE,
+    life: life,
     sniper: true,
     mathSniper: true,
     speedMul: mul
@@ -4189,6 +4195,26 @@ function skillStateText(p, r) {
     var virusBall = balls[p];
     if (cd[p] > 0) return '放罐冷却 ' + cd[p].toFixed(1) + 's · 场上 ' + virusJars.length + ' 罐';
     return '病毒罐就绪 · 已触 ' + (virusBall.virusHits || 0) + ' 次';
+  } else if (role === 'mathsniper') {
+    var msState = balls[p];
+    if (msState.msPhase === 'charge') {
+      var msInfo = msState.msExpression ? mathExpressionText(msState.msExpression) + ' · ' : '';
+      return msInfo + '蓄力 ' + msState.msT.toFixed(1) + 's';
+    }
+    return '算式狙击冷却 ' + Math.max(0, msState.msT).toFixed(1) + 's';
+  } else if (role === 'sniper') {
+    var snState = balls[p];
+    if (snState.snipPhase === 'charge') return '瞄准中 ' + snState.snipT.toFixed(1) + 's';
+    return '狙击冷却 ' + Math.max(0, snState.snipT).toFixed(1) + 's';
+  } else if (role === 'mine') {
+    var myMineCount = 0;
+    for (var mi = 0; mi < mines.length; mi++) if (mines[mi].owner === p) myMineCount++;
+    if (cd[p] > 0) return '埋雷冷却 ' + cd[p].toFixed(1) + 's · 场上 ' + myMineCount + ' 颗';
+    return '可埋雷 · 场上 ' + myMineCount + ' 颗';
+  } else if (role === 'field') {
+    var fldState = balls[p];
+    if (fldState.fieldPhase === 'active') return '力场开启 ' + fldState.fieldT.toFixed(1) + 's';
+    return '力场冷却 ' + Math.max(0, fldState.fieldT).toFixed(1) + 's';
   } else if (role === 'splitter') {
     var spBall = balls[p];
     var regenState = (spBall.splitNoRegenT > 0)
